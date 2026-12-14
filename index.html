@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同位素遷徙溯源 Isotope Provenancing</title>
+<style>
+:root{--bg:#0d1512;--panel:#16211c;--panel2:#1c2a23;--ink:#e8f0ea;--mut:#9db4a6;--acc:#e0a458;--acc2:#5ec8a5;--bad:#e06c5a;--line:#2c4036}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#234034,var(--bg));color:var(--ink);line-height:1.55}
+header{padding:28px 18px 8px;max-width:1120px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:.02em}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--mut);max-width:760px}.wrap{max-width:1120px;margin:auto;padding:14px 18px 40px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--acc2)}label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--acc)}
+select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#101a15;color:var(--ink);padding:9px 12px;width:100%}
+button{cursor:pointer;background:var(--acc);color:#241505;font-weight:700;border:none;margin-top:10px}button.ghost{background:#101a15;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.row{display:flex;gap:8px}.row>*{flex:1}.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin:8px 0}.chk input{accent-color:var(--acc2);width:18px;height:18px}
+canvas{width:100%;height:auto;display:block;border-radius:12px;background:#0a100d;border:1px solid var(--line)}
+.seg{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.seg button{width:auto;margin:0;padding:7px 12px;background:#101a15;color:var(--mut);border:1px solid var(--line);font-weight:500}.seg button.on{background:var(--acc2);color:#06231a;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}.stat{background:#101a15;border:1px solid var(--line);border-radius:12px;padding:10px}.stat .v{font-size:21px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}.stat .k{font-size:12px;color:var(--mut)}
+.bar{margin:7px 0}.bar .lab{display:flex;justify-content:space-between;font-size:13px}.bar .track{height:12px;background:#0a100d;border-radius:6px;overflow:hidden}.bar .fill{height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));border-radius:6px;transition:width .3s}
+.note{font-size:13px;color:var(--mut)}code{background:#0a100d;padding:1px 6px;border-radius:6px;color:var(--acc2)}
+footer{max-width:1120px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+<h1>同位素遷徙溯源<span class="en">Isotope Provenancing</span></h1>
+<p class="sub">牙釉質裡的鍶（<sup>87</sup>Sr/<sup>86</sup>Sr）記錄童年居住地的地質，氧（δ<sup>18</sup>O）記錄飲水與氣候。把個體量測值放上兩張同位素景觀圖（isoscape），逐格計算高斯似然、乘上先驗，就得到「他可能來自哪裡」的後驗機率面——而不是一個假裝精確的點。</p>
+</header>
+<div class="wrap">
+<section class="card" aria-label="控制面板">
+<h2>🧪 個體量測值（示意資料）</h2>
+<label>預設個體</label>
+<select id="preset">
+<option value="local">墓地本地人（近埋葬地）</option>
+<option value="highland">高地來客</option>
+<option value="coast">海岸移民</option>
+<option value="far">遠方異鄉人</option>
+<option value="custom">自訂（用下方滑桿）</option>
+</select>
+<label><sup>87</sup>Sr/<sup>86</sup>Sr <b id="srV"></b></label>
+<input type="range" id="sr" min="0.7030" max="0.7300" step="0.0001" value="0.7085">
+<label>δ<sup>18</sup>O (‰) <b id="oV"></b></label>
+<input type="range" id="o" min="-14" max="-2" step="0.1" value="-7.5">
+<label>Sr 不確定度 σ <b id="srSdV"></b></label>
+<input type="range" id="srSd" min="0.0003" max="0.004" step="0.0001" value="0.0009">
+<label>O 不確定度 σ (‰) <b id="oSdV"></b></label>
+<input type="range" id="oSd" min="0.3" max="2.5" step="0.1" value="0.7">
+<label class="chk"><input type="checkbox" id="useSr" checked> 使用鍶 Sr</label>
+<label class="chk"><input type="checkbox" id="useO" checked> 使用氧 O（關掉看單一同位素多模糊）</label>
+<h2 style="margin-top:20px">🧭 先驗 Prior</h2>
+<label>先驗模式</label>
+<select id="priorMode">
+<option value="uniform">均勻（不預設）</option>
+<option value="distance" selected>距離衰減（多數人來自近處）</option>
+<option value="region">區域人口權重</option>
+</select>
+<label>距離先驗尺度 <b id="priorScaleV"></b></label>
+<input type="range" id="priorScale" min="0.08" max="0.8" step="0.02" value="0.30">
+<p class="note">埋葬地固定在地圖中央偏東（✦）。距離先驗 = exp(−d²/2ℓ²)，ℓ 越小越強烈假設「本地人」。</p>
+<button id="randomBtn">🎲 隨機生成一位真實來源已知的個體</button>
+<button id="localBtn" class="ghost">把量測值設為埋葬地本地值</button>
+<p class="note" id="truthNote"></p>
+</section>
+<section>
+<div class="card">
+<div class="seg" role="tablist">
+<button data-mode="post" class="on">後驗機率面</button>
+<button data-mode="sr">Sr 同位素景觀</button>
+<button data-mode="o">δ¹⁸O 同位素景觀</button>
+</div>
+<canvas id="map" width="720" height="480"></canvas>
+<div class="legend"><span><span class="dot" style="background:#ffd166"></span>✦ 埋葬地</span><span><span class="dot" style="background:#fff"></span>◎ 後驗眾數 (MAP)</span><span id="legendNote">亮色 = 機率密度高；白框 = 95% 可信區域</span></div>
+<div class="stats">
+<div class="stat"><div class="v" id="stTop">—</div><div class="k">最可能來源區域</div></div>
+<div class="stat"><div class="v" id="stTopP">—</div><div class="k">該區域後驗機率</div></div>
+<div class="stat"><div class="v" id="stArea">—</div><div class="k">95% 可信區域占地圖</div></div>
+<div class="stat"><div class="v" id="stEnt">—</div><div class="k">後驗熵（nats，越低越確定）</div></div>
+<div class="stat"><div class="v" id="stLocal">—</div><div class="k">與本地值距離（σ 單位）</div></div>
+</div>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>🗺️ 各區域後驗機率</h2>
+<div id="regionBars"></div>
+<p class="note">方法：後驗 ∝ 先驗(x,y) × exp(−½[((Sr<sub>obs</sub>−Sr(x,y))/σ<sub>Sr</sub>)² + ((O<sub>obs</sub>−O(x,y))/σ<sub>O</sub>)²])，在 48×32 網格上正規化。兩種同位素的等值線方向不同，交集才縮小來源範圍；只用一種時，後驗會沿等值線拉成長條——這正是「同位素只能排除、不能精確定位」的數學原因。</p>
+</div>
+</section>
+</div>
+<footer>
+<p><strong>免責聲明：</strong>本頁為非營利教育用途。地圖、Sr/O 同位素景觀、區域與個體量測值皆為<strong>示意資料／教學模型</strong>（schematic isoscapes），非任何真實地區或遺址的量測結果，不得用於真實溯源判讀。真實研究需基線採樣、實驗室誤差與地質／水文模型。</p>
+</footer>
+<script>
+(function(){
+"use strict";
+var NX=48,NY=32;
+var SITE={x:0.62,y:0.46};
+var REGIONS=[
+ {id:"nw",name:"西北高原",cx:0.16,cy:0.20,pop:0.8},
+ {id:"ne",name:"東北山地",cx:0.84,cy:0.18,pop:0.6},
+ {id:"central",name:"中央盆地",cx:0.50,cy:0.48,pop:2.2},
+ {id:"west",name:"西部海岸",cx:0.10,cy:0.66,pop:1.4},
+ {id:"east",name:"東部河谷",cx:0.88,cy:0.62,pop:1.1},
+ {id:"south",name:"南部平原",cx:0.46,cy:0.88,pop:1.8}
+];
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function gauss2(x,y,cx,cy,s){var dx=x-cx,dy=y-cy;return Math.exp(-(dx*dx+dy*dy)/(2*s*s));}
+// Schematic Sr isoscape: old radiogenic basement NW, young volcanics E, marine influence W coast
+function isoscapeSr(x,y){
+ var v=0.7085
+  +0.0135*gauss2(x,y,0.14,0.16,0.30)     // old granite NW -> high Sr
+  +0.0075*gauss2(x,y,0.55,0.92,0.28)     // old sediments S
+  -0.0048*gauss2(x,y,0.88,0.30,0.30)     // young volcanic E -> low Sr
+  -0.0028*gauss2(x,y,0.05,0.65,0.22)     // sea-spray coast -> toward seawater 0.7092-ish pull down here
+  +0.0022*Math.sin(x*5.1+y*2.3);
+ return v;
+}
+// Schematic d18O: latitude (north depleted), altitude (mountains depleted), coast enriched
+function isoscapeO(x,y){
+ var elev=gauss2(x,y,0.84,0.18,0.26)+0.8*gauss2(x,y,0.16,0.20,0.26);
+ var v=-5.2-4.6*(1-y)-3.4*elev+1.1*gauss2(x,y,0.06,0.65,0.30)+0.5*Math.sin(x*4.0-y*3.0);
+ return v;
+}
+function regionAt(x,y){
+ var best=REGIONS[0],bd=1e9;
+ for(var i=0;i<REGIONS.length;i++){var dx=x-REGIONS[i].cx,dy=y-REGIONS[i].cy,d=dx*dx+dy*dy;if(d<bd){bd=d;best=REGIONS[i];}}
+ return best;
+}
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function randn(rng){var u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function simulateIndividual(x,y,opts){
+ opts=opts||{};var rng=mulberry32(opts.seed==null?1:opts.seed);
+ var srSd=opts.srSd==null?0.0009:opts.srSd,oSd=opts.oSd==null?0.7:opts.oSd;
+ return {x:x,y:y,region:regionAt(x,y).id,
+   sr:isoscapeSr(x,y)+randn(rng)*srSd,
+   o:isoscapeO(x,y)+randn(rng)*oSd,srSd:srSd,oSd:oSd};
+}
+function priorAt(x,y,opts){
+ var mode=opts.priorMode||"uniform";
+ if(mode==="distance"){var l=opts.priorScale||0.3;var dx=x-SITE.x,dy=y-SITE.y;return Math.exp(-(dx*dx+dy*dy)/(2*l*l))+1e-9;}
+ if(mode==="region")return regionAt(x,y).pop;
+ return 1;
+}
+// Posterior grid, row-major NY x NX, normalised to sum 1
+function posteriorGrid(obs,opts){
+ opts=opts||{};
+ var srSd=opts.srSd||obs.srSd||0.0009,oSd=opts.oSd||obs.oSd||0.7;
+ var useSr=opts.useSr!==false,useO=opts.useO!==false;
+ var grid=new Float64Array(NX*NY),maxLog=-Infinity,logs=new Float64Array(NX*NY);
+ for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+   var x=(i+0.5)/NX,y=(j+0.5)/NY,chi2=0;
+   if(useSr){var ds=(obs.sr-isoscapeSr(x,y))/srSd;chi2+=ds*ds;}
+   if(useO){var doo=(obs.o-isoscapeO(x,y))/oSd;chi2+=doo*doo;}
+   var lp=Math.log(priorAt(x,y,opts))-0.5*chi2;
+   logs[j*NX+i]=lp;if(lp>maxLog)maxLog=lp;
+ }
+ var sum=0;
+ for(var k=0;k<grid.length;k++){grid[k]=Math.exp(logs[k]-maxLog);sum+=grid[k];}
+ for(var m=0;m<grid.length;m++)grid[m]/=sum;
+ return grid;
+}
+function summarize(grid){
+ var best=0,meanX=0,meanY=0,ent=0,regionProb={};
+ REGIONS.forEach(function(r){regionProb[r.id]=0;});
+ for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+   var p=grid[j*NX+i],x=(i+0.5)/NX,y=(j+0.5)/NY;
+   if(p>grid[best])best=j*NX+i;
+   meanX+=p*x;meanY+=p*y;if(p>0)ent-=p*Math.log(p);
+   regionProb[regionAt(x,y).id]+=p;
+ }
+ var sorted=Array.prototype.slice.call(grid).sort(function(a,b){return b-a;});
+ var cum=0,cells95=0,cells50=0;
+ for(var s=0;s<sorted.length;s++){cum+=sorted[s];if(cum<=0.50)cells50=s+1;if(cum<=0.95)cells95=s+1;else break;}
+ var probs=REGIONS.map(function(r){return {id:r.id,name:r.name,prob:regionProb[r.id]};})
+   .sort(function(a,b){return b.prob-a.prob;});
+ return {map:{x:((best%NX)+0.5)/NX,y:(Math.floor(best/NX)+0.5)/NY,prob:grid[best]},
+   mean:{x:meanX,y:meanY},entropy:ent,
+   area95:cells95/grid.length,area50:cells50/grid.length,
+   cells95:cells95,regionProbs:probs,topRegion:probs[0]};
+}
+function assign(obs,opts){var g=posteriorGrid(obs,opts);var s=summarize(g);s.grid=g;return s;}
+// Mahalanobis distance of obs from local (burial-site) isoscape values, in sigma
+function localDistance(obs,opts){
+ opts=opts||{};var srSd=opts.srSd||obs.srSd||0.0009,oSd=opts.oSd||obs.oSd||0.7,chi2=0;
+ if(opts.useSr!==false){var a=(obs.sr-isoscapeSr(SITE.x,SITE.y))/srSd;chi2+=a*a;}
+ if(opts.useO!==false){var b=(obs.o-isoscapeO(SITE.x,SITE.y))/oSd;chi2+=b*b;}
+ return Math.sqrt(chi2);
+}
+var PRESETS={
+ local:{x:0.62,y:0.46},highland:{x:0.84,y:0.18},coast:{x:0.10,y:0.66},far:{x:0.16,y:0.20}
+};
+window.__app={NX:NX,NY:NY,SITE:SITE,REGIONS:REGIONS,PRESETS:PRESETS,
+ isoscapeSr:isoscapeSr,isoscapeO:isoscapeO,regionAt:regionAt,
+ simulateIndividual:simulateIndividual,posteriorGrid:posteriorGrid,
+ summarize:summarize,assign:assign,localDistance:localDistance,priorAt:priorAt,mulberry32:mulberry32};
+
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var mode="post",truth=null,seedCounter=100;
+function readOpts(){
+ return {srSd:parseFloat($("srSd").value),oSd:parseFloat($("oSd").value),
+  useSr:$("useSr").checked,useO:$("useO").checked,
+  priorMode:$("priorMode").value,priorScale:parseFloat($("priorScale").value)};
+}
+function readObs(){return {sr:parseFloat($("sr").value),o:parseFloat($("o").value)};}
+function colorScale(t,stops){
+ t=clamp(t,0,1);var n=stops.length-1,pos=t*n,i=Math.min(n-1,Math.floor(pos)),f=pos-i;
+ var a=stops[i],b=stops[i+1];
+ return [Math.round(a[0]+(b[0]-a[0])*f),Math.round(a[1]+(b[1]-a[1])*f),Math.round(a[2]+(b[2]-a[2])*f)];
+}
+var POST_STOPS=[[10,16,13],[20,60,50],[46,150,110],[224,164,88],[255,240,200]];
+var SR_STOPS=[[40,60,140],[60,150,180],[240,230,160],[200,90,50],[120,30,60]];
+var O_STOPS=[[30,40,110],[70,140,200],[170,220,200],[250,220,140],[220,120,60]];
+function draw(result){
+ var cv=$("map"),ctx=null;
+ try{ctx=cv&&cv.getContext?cv.getContext("2d"):null;}catch(e){ctx=null;}
+ if(!ctx)return;
+ var W=cv.width,H=cv.height,cw=W/NX,ch=H/NY;
+ var vals=[],mn=Infinity,mx=-Infinity;
+ for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+   var x=(i+0.5)/NX,y=(j+0.5)/NY,v;
+   if(mode==="sr")v=isoscapeSr(x,y);else if(mode==="o")v=isoscapeO(x,y);
+   else v=Math.sqrt(result.grid[j*NX+i]); // sqrt stretch for visibility
+   vals.push(v);if(v<mn)mn=v;if(v>mx)mx=v;
+ }
+ var stops=mode==="sr"?SR_STOPS:(mode==="o"?O_STOPS:POST_STOPS);
+ for(var jj=0;jj<NY;jj++)for(var ii=0;ii<NX;ii++){
+   var c=colorScale((vals[jj*NX+ii]-mn)/((mx-mn)||1),stops);
+   ctx.fillStyle="rgb("+c[0]+","+c[1]+","+c[2]+")";
+   ctx.fillRect(ii*cw,jj*ch,cw+1,ch+1);
+ }
+ if(mode==="post"){
+   // 95% credible outline: mark boundary cells in set
+   var order=Array.prototype.map.call(result.grid,function(p,idx){return [p,idx];})
+     .sort(function(a,b){return b[0]-a[0];});
+   var inSet={},cum=0;
+   for(var s=0;s<order.length&&cum<0.95;s++){cum+=order[s][0];inSet[order[s][1]]=true;}
+   ctx.strokeStyle="rgba(255,255,255,0.85)";ctx.lineWidth=1.6;
+   for(var idx in inSet){var n=+idx,ci=n%NX,cj=Math.floor(n/NX);
+     if(!inSet[n-1]||ci===0){ctx.beginPath();ctx.moveTo(ci*cw,cj*ch);ctx.lineTo(ci*cw,(cj+1)*ch);ctx.stroke();}
+     if(!inSet[n+1]||ci===NX-1){ctx.beginPath();ctx.moveTo((ci+1)*cw,cj*ch);ctx.lineTo((ci+1)*cw,(cj+1)*ch);ctx.stroke();}
+     if(!inSet[n-NX]){ctx.beginPath();ctx.moveTo(ci*cw,cj*ch);ctx.lineTo((ci+1)*cw,cj*ch);ctx.stroke();}
+     if(!inSet[n+NX]){ctx.beginPath();ctx.moveTo(ci*cw,(cj+1)*ch);ctx.lineTo((ci+1)*cw,(cj+1)*ch);ctx.stroke();}
+   }
+ }
+ // region labels
+ ctx.font="600 13px system-ui,sans-serif";ctx.textAlign="center";
+ REGIONS.forEach(function(r){
+   ctx.fillStyle="rgba(0,0,0,0.55)";var w=ctx.measureText(r.name).width+10;
+   ctx.fillRect(r.cx*W-w/2,r.cy*H-11,w,20);
+   ctx.fillStyle="#fff";ctx.fillText(r.name,r.cx*W,r.cy*H+4);
+ });
+ // burial site
+ ctx.fillStyle="#ffd166";ctx.strokeStyle="#000";ctx.lineWidth=1;
+ ctx.beginPath();ctx.arc(SITE.x*W,SITE.y*H,7,0,7);ctx.fill();ctx.stroke();
+ ctx.fillStyle="#ffd166";ctx.font="700 15px system-ui";ctx.fillText("✦ 埋葬地",SITE.x*W,SITE.y*H-14);
+ // MAP
+ ctx.strokeStyle="#fff";ctx.lineWidth=2.4;
+ ctx.beginPath();ctx.arc(result.map.x*W,result.map.y*H,10,0,7);ctx.stroke();
+ ctx.beginPath();ctx.arc(result.map.x*W,result.map.y*H,2.5,0,7);ctx.fillStyle="#fff";ctx.fill();
+ if(truth){
+   ctx.strokeStyle="#ff5a7a";ctx.lineWidth=2.6;
+   var tx=truth.x*W,ty=truth.y*H;
+   ctx.beginPath();ctx.moveTo(tx-9,ty-9);ctx.lineTo(tx+9,ty+9);ctx.moveTo(tx+9,ty-9);ctx.lineTo(tx-9,ty+9);ctx.stroke();
+ }
+ $("legendNote").textContent=mode==="post"?"亮色 = 機率密度高；白框 = 95% 可信區域；紅 ✕ = 真實來源（若已知）":
+   (mode==="sr"?"Sr 由低（藍，幼年火山岩）到高（紅，老基盤）":"δ¹⁸O 由低（藍，北方/高山）到高（橙，海岸/南方）");
+}
+function update(){
+ var obs=readObs(),opts=readOpts();
+ if(!opts.useSr&&!opts.useO){opts.useSr=true;$("useSr").checked=true;}
+ $("srV").textContent=obs.sr.toFixed(4);$("oV").textContent=obs.o.toFixed(1);
+ $("srSdV").textContent=opts.srSd.toFixed(4);$("oSdV").textContent=opts.oSd.toFixed(1);
+ $("priorScaleV").textContent=opts.priorScale.toFixed(2);
+ var r=assign(obs,opts);
+ draw(r);
+ $("stTop").textContent=r.topRegion.name;
+ $("stTopP").textContent=(r.topRegion.prob*100).toFixed(1)+"%";
+ $("stArea").textContent=(r.area95*100).toFixed(1)+"%";
+ $("stEnt").textContent=r.entropy.toFixed(2);
+ $("stLocal").textContent=localDistance(obs,opts).toFixed(1)+" σ";
+ $("regionBars").innerHTML=r.regionProbs.map(function(p){
+   return '<div class="bar"><div class="lab"><span>'+p.name+'</span><span>'+(p.prob*100).toFixed(1)+'%</span></div>'+
+     '<div class="track"><div class="fill" style="width:'+(p.prob*100).toFixed(1)+'%"></div></div></div>';
+ }).join("");
+}
+function setObsFromPoint(x,y,seed){
+ var ind=simulateIndividual(x,y,{seed:seed,srSd:parseFloat($("srSd").value),oSd:parseFloat($("oSd").value)});
+ $("sr").value=clamp(ind.sr,0.7030,0.7300);$("o").value=clamp(ind.o,-14,-2);
+ return ind;
+}
+$("preset").addEventListener("change",function(){
+ var p=PRESETS[this.value];truth=null;$("truthNote").textContent="";
+ if(p){setObsFromPoint(p.x,p.y,42);truth={x:p.x,y:p.y};
+   $("truthNote").textContent="此預設個體的真實來源以紅 ✕ 標示（"+regionAt(p.x,p.y).name+"），量測含隨機噪聲。";}
+ update();
+});
+["sr","o","srSd","oSd","priorScale"].forEach(function(id){
+ $(id).addEventListener("input",function(){if(id==="sr"||id==="o"){$("preset").value="custom";}update();});
+});
+["useSr","useO","priorMode"].forEach(function(id){$(id).addEventListener("change",update);});
+document.querySelectorAll(".seg button").forEach(function(b){
+ b.addEventListener("click",function(){
+   document.querySelectorAll(".seg button").forEach(function(x){x.classList.remove("on");});
+   b.classList.add("on");mode=b.getAttribute("data-mode");update();
+ });
+});
+$("randomBtn").addEventListener("click",function(){
+ seedCounter+=17;var rng=mulberry32(seedCounter);
+ var x=0.05+rng()*0.9,y=0.05+rng()*0.9;
+ var ind=setObsFromPoint(x,y,seedCounter+1);truth={x:x,y:y};$("preset").value="custom";
+ var r=assign(readObs(),readOpts());
+ var trueRegion=regionAt(x,y);
+ var pTrue=r.regionProbs.filter(function(p){return p.id===trueRegion.id;})[0].prob;
+ $("truthNote").textContent="真實來源："+trueRegion.name+"（紅 ✕）。模型給真實區域 "+(pTrue*100).toFixed(1)+
+   "%，最可能區域為 "+r.topRegion.name+"。多按幾次，看看命中率與不確定度。";
+ update();
+});
+$("localBtn").addEventListener("click",function(){
+ $("sr").value=isoscapeSr(SITE.x,SITE.y).toFixed(4);$("o").value=isoscapeO(SITE.x,SITE.y).toFixed(1);
+ truth={x:SITE.x,y:SITE.y};$("preset").value="custom";$("truthNote").textContent="量測值 = 埋葬地本地同位素值（無噪聲）。";update();
+});
+// init with local preset
+setObsFromPoint(PRESETS.local.x,PRESETS.local.y,42);truth={x:PRESETS.local.x,y:PRESETS.local.y};
+update();
+})();
+</script>
+</body>
+</html>
